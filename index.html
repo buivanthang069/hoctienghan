@@ -60,6 +60,10 @@ h3{font-size:16px;margin:0 0 6px}
 .spk{flex:0 0 auto;width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:var(--accent-soft);color:var(--accent);font-size:18px;cursor:pointer;display:grid;place-items:center}
 .spk.slow{font-size:12px;font-weight:700;background:var(--surface);color:var(--muted)}
 .spk[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink)}
+.spk.tick{background:var(--surface);color:var(--muted);border-width:2px;font-weight:700}
+.spk.tick[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.vrow.known .vmain{opacity:.6}
+.known-head{padding:16px 4px 6px;font-weight:700;color:var(--accent);border-bottom:1px solid var(--line)}
 /* vocab */
 .vrow{display:flex;gap:12px;align-items:center;padding:12px 4px;border-bottom:1px solid var(--line)}
 .vrow:last-child{border-bottom:0}
@@ -136,22 +140,22 @@ textarea{width:100%;font-family:var(--ko);font-size:19px;line-height:1.5;padding
   </header>
 
   <nav role="tablist" aria-label="Các phần học">
-    <button role="tab" id="tab-vocab" aria-selected="false" data-tab="vocab">Từ vựng</button>
+    <button role="tab" id="tab-vocab" aria-selected="true" data-tab="vocab">Từ vựng</button>
     <button role="tab" id="tab-grammar" aria-selected="false" data-tab="grammar">Ngữ pháp</button>
     <button role="tab" id="tab-dialog" aria-selected="false" data-tab="dialog">Hội thoại</button>
     <button role="tab" id="tab-quiz" aria-selected="false" data-tab="quiz">Luyện tập</button>
     <button role="tab" id="tab-tutor" aria-selected="false" data-tab="tutor">Gia sư AI</button>
-    <button role="tab" id="tab-add" aria-selected="true" data-tab="add">＋ Thêm bài</button>
+    <button role="tab" id="tab-add" aria-selected="false" data-tab="add">＋ Thêm bài</button>
   </nav>
 
   <!-- TỪ VỰNG -->
-  <section class="panel" id="panel-vocab" role="tabpanel" aria-labelledby="tab-vocab">
+  <section class="panel on" id="panel-vocab" role="tabpanel" aria-labelledby="tab-vocab">
     <div class="card">
       <div class="row spread">
         <h2 style="margin:0" id="vocabTitle">Từ vựng Bài 1</h2>
         <label class="toggle"><input type="checkbox" id="hideMean"> Che nghĩa để tự kiểm tra</label>
       </div>
-      <p class="muted small" style="margin:8px 0 0">Bấm vào từ để mở khi nào dùng, ví dụ và mẹo nhớ. Bấm nút loa để nghe. Nút “chậm” đọc chậm hơn.</p>
+      <p class="muted small" style="margin:8px 0 0">Bấm vào từ để mở khi nào dùng, ví dụ và mẹo nhớ. Bấm nút loa để nghe. Nút “chậm” đọc chậm hơn. Bấm ✓ khi đã thuộc để đưa từ xuống cuối.</p>
     </div>
     <div class="card" id="vocabList"></div>
   </section>
@@ -209,7 +213,7 @@ textarea{width:100%;font-family:var(--ko);font-size:19px;line-height:1.5;padding
   </section>
 
   <!-- THÊM BÀI -->
-  <section class="panel on" id="panel-add" role="tabpanel" aria-labelledby="tab-add">
+  <section class="panel" id="panel-add" role="tabpanel" aria-labelledby="tab-add">
     <div class="card stack">
       <h2 style="margin:0">Thêm bài từ tài liệu</h2>
       <p class="muted small" style="margin:0">Chọn file PDF hoặc ảnh chụp trang sách, app sẽ tự chia thành bài. Mỗi lần nên làm 1 bài (khoảng 12 trang, tối đa 30). Việc này dùng lượt Claude của người đang bấm.</p>
@@ -1527,14 +1531,29 @@ tabs.forEach(b => b.addEventListener("click", () => showTab(b.dataset.tab)));
 
 /* ---------- TỪ VỰNG ---------- */
 const vocabList = document.getElementById("vocabList");
+const KNOWN_KEY = "kiipKnown";
+let known = new Set();
+try { known = new Set(JSON.parse(localStorage.getItem(KNOWN_KEY)) || []); } catch (e) {}
+function toggleKnown(ko){
+  if (known.has(ko)) known.delete(ko); else known.add(ko);
+  try { localStorage.setItem(KNOWN_KEY, JSON.stringify([...known])); } catch (e) {}
+  renderVocab();
+}
 function renderVocab() {
 vocabList.replaceChildren();
-VOCAB.forEach(([ko, vi, when, exKo, exVi, tip]) => {
-  const row = el("div", "vrow");
+const done = VOCAB.filter(w => known.has(w[0]));
+document.getElementById("vocabTitle").textContent = "Từ vựng Bài " + cur.n + " · thuộc " + done.length + "/" + VOCAB.length;
+VOCAB.filter(w => !known.has(w[0])).concat(done).forEach(([ko, vi, when, exKo, exVi, tip]) => {
+  if (done.length && ko === done[0][0]) vocabList.append(el("div", "known-head", "✓ Đã thuộc (" + done.length + ")"));
+  const row = el("div", "vrow" + (known.has(ko) ? " known" : ""));
   const main = el("button", "vmain"); main.type = "button";
   main.append(el("div", "vko", ko), el("div", "vvi", vi));
   main.addEventListener("click", () => row.classList.toggle("show"));
-  row.append(main, spkBtn(ko, "Nghe " + ko), spkBtn(ko, "Nghe " + ko, { slow: true }));
+  const tick = el("button", "spk tick", "✓"); tick.type = "button";
+  tick.setAttribute("aria-pressed", String(known.has(ko)));
+  tick.setAttribute("aria-label", (known.has(ko) ? "Bỏ đánh dấu đã thuộc " : "Đánh dấu đã thuộc ") + ko);
+  tick.addEventListener("click", () => toggleKnown(ko));
+  row.append(main, spkBtn(ko, "Nghe " + ko), spkBtn(ko, "Nghe " + ko, { slow: true }), tick);
   const det = el("div", "vdet");
   det.append(el("h4", null, "Dùng khi nào"), el("p", null, when), el("h4", null, "Ví dụ"));
   const ex = el("div", "vex");
@@ -1938,6 +1957,8 @@ stopBtn.addEventListener("click", () => ctl && ctl.abort());
 async function exportPage(downloads){
   const root = document.documentElement.cloneNode(true);
   root.querySelectorAll("script").forEach(s => s.remove());
+  root.querySelectorAll("nav button").forEach(b => b.setAttribute("aria-selected", String(b.dataset.tab === "vocab")));
+  root.querySelectorAll("section.panel").forEach(x => x.classList.toggle("on", x.id === "panel-vocab"));
   ["units","vocabList","grammarBox","dialogList","quizBox","msgs","myLessons"].forEach(id => root.querySelector("#" + id).replaceChildren());
   root.querySelector("#micBtn").setAttribute("hidden", "");
   root.querySelector("#addStatus").textContent = "";
